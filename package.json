@@ -1,0 +1,58 @@
+{
+  "name": "@cloverinteractive/docplan-meaning",
+  "version": "1.0.0",
+  "description": "An optional add-on for docplan: a small model that runs on your computer, to search documents by meaning.",
+  "keywords": [
+    "docplan",
+    "documentation",
+    "embeddings",
+    "search"
+  ],
+  "license": "MIT",
+  "author": "Enrique Vidal",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cloverinteractive/docplan-meaning.git"
+  },
+  "homepage": "https://github.com/cloverinteractive/docplan-meaning#readme",
+  "bugs": "https://github.com/cloverinteractive/docplan-meaning/issues",
+  "publishConfig": {
+    "access": "public",
+    "@cloverinteractive:registry": "https://registry.npmjs.org/"
+  },
+  "type": "module",
+  "docplan": {
+    "protocol": 1,
+    "program": "dist/embed.js",
+    "model": "bge-small-en-v1.5-q8"
+  },
+  "files": [
+    "dist",
+    "files",
+    "NOTICE.md"
+  ],
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "pretest": "npm run fetch",
+    "test": "node -e \"fs.rmSync('.test-build', { recursive: true, force: true })\" && tsc -p tsconfig.test.json && node --test \".test-build/**/*.test.js\"",
+    "fetch": "node fetchFiles.js",
+    "prepack": "npm run build && npm run fetch"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stylistic/eslint-plugin": "^6.1.0",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

@@ -1,0 +1,74 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}-latest
+    timeout-minutes: 10
+
+    # The same shell on Windows.
+    defaults:
+      run:
+        shell: bash
+
+    strategy:
+      # One system that fails doesn't hide the others.
+      fail-fast: false
+      matrix:
+        os: [ubuntu]
+        # The oldest version that works (package.json, engines) and the newer LTS lines.
+        node: ['22.16', '24', '26']
+        include:
+          - { os: windows, node: '22.16' }
+          - { os: windows, node: '26' }
+          - { os: macos, node: '22.16' }
+          - { os: macos, node: '26' }
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      # The engine and the model. Their checksums are checked again, wherever they come from.
+      - uses: actions/cache@v4
+        with:
+          path: files
+          key: files-${{ hashFiles('files.json') }}
+          enableCrossOsArchive: true
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - run: npm run format:check
+
+      - run: npm run typecheck
+
+      - run: npm test
+
+      # What a user gets: the packed files, installed outside the repository.
+      - name: Run the packed program
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          npm init --yes
+          npm install ./cloverinteractive-docplan-meaning-*.tgz
+          echo '{ "kind": "question", "texts": ["does it run here"], "workers": 1 }' > request.json
+          node node_modules/@cloverinteractive/docplan-meaning/dist/embed.js < request.json > vector.txt
+          # 384 numbers of 4 bytes, in base64, and the end of the line.
+          test "$(wc -c < vector.txt)" -eq 2049

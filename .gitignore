@@ -1,0 +1,11 @@
+node_modules
+dist
+.test-build
+*.tgz
+*.log
+.DS_Store
+
+# The engine and the model: npm run fetch downloads them
+files/
+
+.docplan/
