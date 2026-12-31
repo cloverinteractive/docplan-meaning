@@ -32,6 +32,23 @@ is apart from docplan.
 - `model`: change it whenever the vectors change, also with the same model in another version or another tokenizer. Every
   project then makes its vectors again, since old and new ones can't be compared.
 
+## Finding out what fails
+
+docplan shows one line when this program fails. `DOCPLAN_DEBUG=1` adds where it happened:
+
+```sh
+DOCPLAN_DEBUG=1 docplan search "can I take back an offer"
+```
+
+To run the program without docplan, after `npm run build`:
+
+```sh
+echo '{ "kind": "question", "texts": ["can I take back an offer"], "workers": 1 }' | node dist/embed.js
+```
+
+The start of `src/embed.ts` says what each file does. With `"workers": 1`, everything happens in one thread, which is easier
+to follow with a debugger.
+
 ## Changing the model or the engine
 
 `files.json` has the address and the checksum of each file. Point it to a fixed version, never to the latest one. Git
