@@ -15,7 +15,7 @@ npm install --save-dev @cloverinteractive/docplan-meaning
 npx --no -- docplan index
 ```
 
-`docplan index` gets your documents ready. After that, search as always: `docplan search "<the question>"`. Run it again when documents change: only the sections that changed are done again. One that isn't ready yet is still found by its words.
+`docplan index` gets your documents ready. After that, search as always: `docplan search "<the question>"`. When a few sections change, the next search updates them in the background. Until then, they are found by their words. After a change to many documents, docplan asks you to run `docplan index` again: it only does the sections that changed.
 
 ## Is it worth it?
 
