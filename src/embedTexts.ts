@@ -1,16 +1,11 @@
+// Shares the texts among threads, or does them here when one is enough.
+
+import { once } from 'node:events'
 import { Worker } from 'node:worker_threads'
 import { openModel } from './model.js'
-import type { TextKind } from './model.js'
-import type { WorkerAnswer, WorkerRequest } from './worker.js'
+import type { EmbedRequest } from './request.js'
 
 const WORKER_FILE = new URL('worker.js', import.meta.url)
-
-export type EmbedRequest = {
-  readonly kind: TextKind
-  readonly texts: readonly string[]
-  /** How many threads share the work. Each one loads the model, which takes about 200 MB. */
-  readonly workers: number
-}
 
 async function embedHere({ kind, texts }: EmbedRequest): Promise<readonly Float32Array[]> {
   const embed = await openModel(kind)
@@ -23,52 +18,65 @@ async function embedHere({ kind, texts }: EmbedRequest): Promise<readonly Float3
   return vectors
 }
 
-/** Each thread takes the next text when it is done with one, so a long text doesn't keep the others waiting. */
-function embedInThreads(
+/** Sends a text to a thread and waits for its vector. */
+async function embedInThread(worker: Worker, text: string): Promise<Float32Array> {
+  worker.postMessage(text)
+
+  const [vector] = (await once(worker, 'message')) as [Float32Array]
+
+  return vector
+}
+
+/** Only ends when the thread does, and then it fails. Nobody would answer for that thread any more. */
+function failWhenItStops(worker: Worker): Promise<never> {
+  return new Promise((_, reject) => {
+    worker.once('error', reject)
+
+    worker.once('exit', (exitCode) => {
+      reject(new Error(`A thread stopped before its work was done, with code ${exitCode}.`))
+    })
+  })
+}
+
+async function embedInThreads(
   { kind, texts }: EmbedRequest,
   workerCount: number,
 ): Promise<readonly Float32Array[]> {
   const vectors: Float32Array[] = []
-  let nextIndex = 0
-  let doneCount = 0
+
+  // All the threads take from this same list: each one gets the next text when it is done with its last, so a
+  // long text doesn't keep the others waiting.
+  const waitingTexts = texts.entries()
+
+  const embedWaitingTexts = async (worker: Worker) => {
+    for (const [position, text] of waitingTexts) {
+      vectors[position] = await embedInThread(worker, text)
+    }
+  }
 
   const workers = Array.from({ length: workerCount }, () => {
     return new Worker(WORKER_FILE, { workerData: kind })
   })
 
-  const work = new Promise<readonly Float32Array[]>((resolve, reject) => {
-    const sendNext = (worker: Worker) => {
-      const text = texts[nextIndex]
+  try {
+    await Promise.race([
+      Promise.all(workers.map((worker) => embedWaitingTexts(worker))),
+      ...workers.map((worker) => failWhenItStops(worker)),
+    ])
 
-      if (text !== undefined) {
-        worker.postMessage({ textIndex: nextIndex, text } satisfies WorkerRequest)
-        nextIndex += 1
-      }
-    }
-
-    for (const worker of workers) {
-      worker.on('error', reject)
-
-      worker.on('message', ({ textIndex, vector }: WorkerAnswer) => {
-        vectors[textIndex] = vector
-        doneCount += 1
-
-        if (doneCount === texts.length) {
-          resolve(vectors)
-        } else {
-          sendNext(worker)
-        }
-      })
-
-      sendNext(worker)
-    }
-  })
-
-  return work.finally(() => Promise.all(workers.map((worker) => worker.terminate())))
+    return vectors
+  } finally {
+    await Promise.all(workers.map((worker) => worker.terminate()))
+  }
 }
 
 /** The vector of each text, in the same order. */
 export async function embedTexts(request: EmbedRequest): Promise<readonly Float32Array[]> {
+  // Loading the model would take a second.
+  if (request.texts.length === 0) {
+    return []
+  }
+
   const workerCount = Math.min(request.workers, request.texts.length)
 
   return workerCount > 1 ? embedInThreads(request, workerCount) : embedHere(request)

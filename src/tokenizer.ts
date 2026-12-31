@@ -50,7 +50,26 @@ function toWords(text: string): readonly string[] {
   return [...words, word].filter((candidate) => candidate.length > 0)
 }
 
-/** The word's pieces, or undefined when the vocabulary doesn't have all of them. */
+/** Tries all the characters from the start on, then one fewer, until the vocabulary has them. */
+function findLongestPiece(
+  vocabulary: Vocabulary,
+  characters: readonly string[],
+  start: number,
+): { readonly pieceNumber: number; readonly end: number } | undefined {
+  const prefix = start === 0 ? '' : CONTINUATION
+
+  for (let end = characters.length; end > start; end -= 1) {
+    const pieceNumber = vocabulary.get(prefix + characters.slice(start, end).join(''))
+
+    if (pieceNumber !== undefined) {
+      return { pieceNumber, end }
+    }
+  }
+
+  return undefined
+}
+
+/** The word's pieces, such as "send" and "##ing". Undefined when the vocabulary doesn't have all of them. */
 function toPieces(vocabulary: Vocabulary, word: string): readonly number[] | undefined {
   const characters = Array.from(word)
   const pieces: number[] = []
@@ -61,21 +80,14 @@ function toPieces(vocabulary: Vocabulary, word: string): readonly number[] | und
   }
 
   while (start < characters.length) {
-    const prefix = start === 0 ? '' : CONTINUATION
-    let end = characters.length
-    let piece: number | undefined
-
-    while (piece === undefined && end > start) {
-      piece = vocabulary.get(prefix + characters.slice(start, end).join(''))
-      end -= piece === undefined ? 1 : 0
-    }
+    const piece = findLongestPiece(vocabulary, characters, start)
 
     if (piece === undefined) {
       return undefined
     }
 
-    pieces.push(piece)
-    start = end
+    pieces.push(piece.pieceNumber)
+    start = piece.end
   }
 
   return pieces
